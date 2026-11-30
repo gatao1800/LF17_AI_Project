@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_PLANTUML_SERVER_URL?: string
   readonly VITE_PLANTUML_RENDERER?: 'local' | 'server'
   readonly VITE_MOCK_LLM?: string
+  readonly VITE_LLM_MODEL?: string
 }
 
 interface ImportMeta {

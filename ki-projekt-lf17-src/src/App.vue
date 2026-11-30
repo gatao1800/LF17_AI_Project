@@ -19,6 +19,8 @@ const {
   isGenerating,
   error,
   serverStatus,
+  diagramType,
+  diagramTypes,
   examples,
   onScroll,
   send,
@@ -68,12 +70,12 @@ const {
           <div class="examples">
             <button
               v-for="example in examples"
-              :key="example"
+              :key="example.label"
               type="button"
               :disabled="isGenerating"
-              @click="send(example)"
+              @click="send(example.prompt, example.diagramType)"
             >
-              {{ example }}
+              {{ example.label }}
             </button>
           </div>
         </div>
@@ -98,6 +100,8 @@ const {
         <ChatComposer
           ref="composer"
           v-model="prompt"
+          v-model:diagram-type="diagramType"
+          :diagram-types="diagramTypes"
           :is-generating="isGenerating"
           @submit="send()"
           @stop="stopGeneration()"

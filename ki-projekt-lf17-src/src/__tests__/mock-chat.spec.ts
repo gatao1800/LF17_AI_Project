@@ -21,12 +21,8 @@ import { MOCK_LLM } from '@/config'
 import { useChatStore } from '@/stores/chat'
 import { extractPlantUml, splitContent } from '@/utils/plantuml'
 
-const PROMPTS = [
-  'Erstelle ein Klassendiagramm für ein Bibliothekssystem',
-  'Hallo',
-  'Zeichne ein Sequenzdiagramm für einen Login',
-  'x',
-]
+// Prompts ohne erkennbaren Diagrammtyp → Standard-Testantwort
+const PROMPTS = ['Hallo', 'Mach mir ein Bild von meinem Projekt', 'Bitte etwas Hübsches', 'x']
 
 describe('Testmodus mit statischer PlantUML-Antwort', () => {
   beforeEach(() => {

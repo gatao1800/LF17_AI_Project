@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import PlantUmlDiagram from './PlantUmlDiagram.vue'
-import { copyToClipboard, formatTime, getDisplaySegments } from '@/composables/api-calls'
+import {
+  copyToClipboard,
+  diagramTypeLabel,
+  formatTime,
+  getDisplaySegments,
+} from '@/composables/api-calls'
+import { AUTO_DIAGRAM_TYPE } from '@/diagram-types'
 import type { ChatMessage } from '@/types/chat'
 
 const props = defineProps<{
@@ -15,6 +21,12 @@ const copied = ref(false)
 const isUser = computed(() => props.message.role === 'user')
 const segments = computed(() => getDisplaySegments(props.message))
 const time = computed(() => formatTime(props.message.createdAt))
+// Badge mit dem gewählten Diagrammtyp (nur bei Nutzernachrichten mit fester Auswahl)
+const typeBadge = computed(() =>
+  isUser.value && props.message.diagramType && props.message.diagramType !== AUTO_DIAGRAM_TYPE
+    ? diagramTypeLabel(props.message.diagramType)
+    : '',
+)
 
 async function copyMessage(): Promise<void> {
   copied.value = await copyToClipboard(props.message.content)
@@ -30,11 +42,16 @@ async function copyMessage(): Promise<void> {
       <header class="meta">
         <strong>{{ isUser ? 'Du' : 'Assistent' }}</strong>
         <time>{{ time }}</time>
+        <span v-if="typeBadge" class="badge">{{ typeBadge }}</span>
       </header>
 
       <div class="content">
         <template v-for="(segment, index) in segments" :key="index">
           <p v-if="segment.type === 'text'" class="text">{{ segment.content }}</p>
+          <figure v-else-if="segment.type === 'sql'" class="sql">
+            <figcaption>SQL-Skript</figcaption>
+            <pre><code>{{ segment.content }}</code></pre>
+          </figure>
           <PlantUmlDiagram v-else-if="segment.type === 'plantuml'" :code="segment.code" />
           <div v-else class="pending">Diagramm wird geschrieben …</div>
         </template>
@@ -102,6 +119,14 @@ async function copyMessage(): Promise<void> {
   margin-bottom: 4px;
 }
 
+.badge {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
 .meta time {
   color: var(--text-muted);
   font-size: 12px;
@@ -123,6 +148,34 @@ async function copyMessage(): Promise<void> {
 
 .text:last-child {
   margin-bottom: 0;
+}
+
+.sql {
+  margin: 0;
+  min-width: 0;
+}
+
+.sql figcaption {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sql pre {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.user .content:has(.sql) {
+  display: block;
+  max-width: 100%;
 }
 
 .pending {

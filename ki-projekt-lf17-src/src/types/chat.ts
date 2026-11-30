@@ -8,6 +8,8 @@ export interface ChatMessage {
   content: string
   createdAt: number
   status: MessageStatus
+  /** Im Dropdown gewählter Diagrammtyp (nur bei Nutzernachrichten), siehe src/diagram-types.ts */
+  diagramType?: string
 }
 
 export interface Conversation {

@@ -5,6 +5,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE, MAX_TOKENS_LIMIT } from '@/config'
+import { AUTO_DIAGRAM_TYPE, DIAGRAM_TYPES } from '@/diagram-types'
 import type { ChatSettings, Conversation, ServerStatus } from '@/types/chat'
 
 const STORAGE_KEY = 'llama-verdichter:v1'
@@ -21,6 +22,7 @@ interface PersistedState {
   conversations: Conversation[]
   activeId: string | null
   settings: Partial<ChatSettings>
+  diagramType?: string
 }
 
 function loadState(): PersistedState | null {
@@ -59,6 +61,12 @@ export const useChatStore = defineStore('chat', () => {
   )
   const activeId = ref<string | null>(saved?.activeId ?? null)
   const settings = reactive<ChatSettings>(restoreSettings(saved?.settings))
+  /** Im Dropdown der Chateingabe gewählter Diagrammtyp (nur bekannte Typen übernehmen) */
+  const diagramType = ref<string>(
+    DIAGRAM_TYPES.some((type) => type.id === saved?.diagramType)
+      ? saved!.diagramType!
+      : AUTO_DIAGRAM_TYPE,
+  )
   const isGenerating = ref(false)
   const error = ref('')
   const serverStatus = ref<ServerStatus>('unknown')
@@ -72,13 +80,14 @@ export const useChatStore = defineStore('chat', () => {
   )
 
   watch(
-    [conversations, activeId, settings],
+    [conversations, activeId, settings, diagramType],
     () => {
       try {
         const state: PersistedState = {
           conversations: conversations.value,
           activeId: activeId.value,
           settings: { ...settings },
+          diagramType: diagramType.value,
         }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
       } catch {
@@ -94,6 +103,7 @@ export const useChatStore = defineStore('chat', () => {
     activeId,
     activeConversation,
     settings,
+    diagramType,
     isGenerating,
     error,
     serverStatus,
