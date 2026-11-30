@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig, loadEnv } from 'vite'
+import type {} from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import tailwindcss from '@tailwindcss/vite'
@@ -20,6 +21,18 @@ export default defineConfig(({ mode }) => {
         '/v1': { target: llamaTarget, changeOrigin: true },
         '/health': { target: llamaTarget, changeOrigin: true },
       },
+    },
+    // @plantuml/core ist bereits ein fertiges ES-Modul (ca. 3 MB) – nicht vorbündeln
+    optimizeDeps: {
+      exclude: ['@plantuml/core'],
+    },
+    build: {
+      // Die PlantUML-Engine wird als eigener Chunk erst bei Bedarf geladen
+      chunkSizeWarningLimit: 4000,
+    },
+    test: {
+      environment: 'node',
+      env: { VITE_MOCK_LLM: 'true' },
     },
     resolve: {
       alias: {

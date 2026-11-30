@@ -1,6 +1,6 @@
 export type ChatRole = 'system' | 'user' | 'assistant'
 
-export type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error'
+export type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error' | 'blocked'
 
 export interface ChatMessage {
   id: string
@@ -18,8 +18,8 @@ export interface Conversation {
   updatedAt: number
 }
 
+/** Vom Nutzer änderbare Einstellungen. Der System-Prompt gehört bewusst nicht dazu. */
 export interface ChatSettings {
-  systemPrompt: string
   temperature: number
   maxTokens: number
   stream: boolean

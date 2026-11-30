@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import PlantUmlDiagram from './PlantUmlDiagram.vue'
-import { splitContent, type ContentSegment } from '@/utils/plantuml'
+import { copyToClipboard, formatTime, getDisplaySegments } from '@/composables/api-calls'
 import type { ChatMessage } from '@/types/chat'
 
 const props = defineProps<{
@@ -13,27 +13,12 @@ const emit = defineEmits<{ regenerate: [] }>()
 
 const copied = ref(false)
 const isUser = computed(() => props.message.role === 'user')
-// Nutzernachrichten unverändert anzeigen, KI-Antworten in Text + Diagramme zerlegen
-const segments = computed<ContentSegment[]>(() =>
-  isUser.value
-    ? [{ type: 'text', content: props.message.content }]
-    : splitContent(props.message.content),
-)
-const time = computed(() =>
-  new Date(props.message.createdAt).toLocaleTimeString('de-DE', {
-    hour: '2-digit',
-    minute: '2-digit',
-  }),
-)
+const segments = computed(() => getDisplaySegments(props.message))
+const time = computed(() => formatTime(props.message.createdAt))
 
 async function copyMessage(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(props.message.content)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1500)
-  } catch {
-    // Zwischenablage nicht verfügbar
-  }
+  copied.value = await copyToClipboard(props.message.content)
+  setTimeout(() => (copied.value = false), 1500)
 }
 </script>
 
@@ -65,6 +50,9 @@ async function copyMessage(): Promise<void> {
 
       <p v-if="message.status === 'stopped'" class="status">Antwort abgebrochen</p>
       <p v-else-if="message.status === 'error'" class="status error">Antwort unvollständig</p>
+      <p v-else-if="message.status === 'blocked'" class="status error">
+        Antwort aus Sicherheitsgründen ersetzt
+      </p>
 
       <div v-if="message.status !== 'streaming'" class="actions">
         <button type="button" @click="copyMessage">{{ copied ? 'Kopiert ✓' : 'Kopieren' }}</button>

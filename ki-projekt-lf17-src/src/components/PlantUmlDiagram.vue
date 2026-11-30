@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { plantUmlSvgUrl, renderPlantUmlSvg } from '@/utils/plantuml'
+import { copyToClipboard, renderDiagram } from '@/composables/api-calls'
 
 const props = defineProps<{ code: string }>()
 
@@ -25,7 +25,7 @@ async function render(): Promise<void> {
   error.value = ''
 
   try {
-    const result = await renderPlantUmlSvg(props.code, controller.signal)
+    const result = await renderDiagram(props.code, controller.signal)
     revokeSvgUrl()
     // Als Blob-URL in <img> anzeigen: Skripte im SVG werden so nicht ausgeführt
     svgUrl.value = URL.createObjectURL(new Blob([result.svg], { type: 'image/svg+xml' }))
@@ -42,13 +42,8 @@ async function render(): Promise<void> {
 }
 
 async function copyCode(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(props.code)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1500)
-  } catch {
-    // Zwischenablage nicht verfügbar
-  }
+  copied.value = await copyToClipboard(props.code)
+  setTimeout(() => (copied.value = false), 1500)
 }
 
 watch(() => props.code, render, { immediate: true })
@@ -69,7 +64,7 @@ onBeforeUnmount(() => {
         </button>
         <button type="button" @click="copyCode">{{ copied ? 'Kopiert ✓' : 'Code kopieren' }}</button>
         <a v-if="svgUrl" :href="svgUrl" download="diagramm.svg">SVG laden</a>
-        <a :href="plantUmlSvgUrl(code)" target="_blank" rel="noopener noreferrer">Öffnen ↗</a>
+        <a v-if="svgUrl" :href="svgUrl" target="_blank" rel="noopener">Öffnen ↗</a>
         <button type="button" :disabled="loading" @click="render">Neu laden</button>
       </div>
     </div>

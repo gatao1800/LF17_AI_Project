@@ -1,27 +1,30 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useChatStore } from '@/stores/chat'
+import { deleteConversation, newConversation, selectConversation } from '@/composables/api-calls'
 
 defineProps<{ open: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; openSettings: [] }>()
 
-const chat = useChatStore()
-const { sortedConversations, activeId, isGenerating, settings } = storeToRefs(chat)
-const showSettings = ref(false)
+const { sortedConversations, activeId, isGenerating } = storeToRefs(useChatStore())
+
+function openSettings(): void {
+  emit('close')
+  emit('openSettings')
+}
 
 function select(id: string): void {
-  chat.selectConversation(id)
+  selectConversation(id)
   emit('close')
 }
 
 function startNew(): void {
-  chat.newConversation()
+  newConversation()
   emit('close')
 }
 
 function remove(id: string, title: string): void {
-  if (confirm(`Chat „${title}“ löschen?`)) chat.deleteConversation(id)
+  if (confirm(`Chat „${title}“ löschen?`)) deleteConversation(id)
 }
 </script>
 
@@ -65,34 +68,9 @@ function remove(id: string, title: string): void {
     </nav>
 
     <section class="settings">
-      <button
-        type="button"
-        class="settings-toggle"
-        :aria-expanded="showSettings"
-        @click="showSettings = !showSettings"
-      >
-        ⚙ Einstellungen <span aria-hidden="true">{{ showSettings ? '▾' : '▸' }}</span>
+      <button type="button" class="settings-toggle" @click="openSettings">
+        <span aria-hidden="true">⚙</span> Einstellungen
       </button>
-
-      <div v-if="showSettings" class="settings-body">
-        <label>
-          <span>Temperatur: {{ settings.temperature.toFixed(1) }}</span>
-          <input v-model.number="settings.temperature" type="range" min="0" max="2" step="0.1" />
-        </label>
-        <label>
-          <span>Max. Tokens</span>
-          <input v-model.number="settings.maxTokens" type="number" min="64" max="8192" step="64" />
-        </label>
-        <label class="checkbox">
-          <input v-model="settings.stream" type="checkbox" />
-          <span>Antwort live streamen</span>
-        </label>
-        <label>
-          <span>System-Prompt</span>
-          <textarea v-model="settings.systemPrompt" rows="6" />
-        </label>
-        <button type="button" class="reset" @click="chat.resetSettings()">Zurücksetzen</button>
-      </div>
     </section>
 
     <p class="sidebar-note">Created with ❤️ by IGD23</p>
@@ -203,7 +181,8 @@ function remove(id: string, title: string): void {
 
 .settings-toggle {
   display: flex;
-  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
   width: 100%;
   padding: 8px;
   border: 0;
@@ -217,52 +196,6 @@ function remove(id: string, title: string): void {
 
 .settings-toggle:hover {
   background: var(--hover);
-}
-
-.settings-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 8px;
-  font-size: 13px;
-}
-
-.settings-body label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--text-muted);
-}
-
-.settings-body label.checkbox {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-
-.settings-body input[type='number'],
-.settings-body textarea {
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-}
-
-.settings-body textarea {
-  resize: vertical;
-}
-
-.reset {
-  align-self: flex-start;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  cursor: pointer;
 }
 
 .sidebar-note {

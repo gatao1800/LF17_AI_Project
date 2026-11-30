@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
+import { MAX_PROMPT_LENGTH } from '@/config'
 
 const text = defineModel<string>({ required: true })
 
@@ -33,6 +34,7 @@ defineExpose({ focus })
       rows="1"
       placeholder="Beschreibe das Diagramm, das du brauchst …"
       aria-label="Nachricht"
+      :maxlength="MAX_PROMPT_LENGTH"
       @keydown.enter.exact.prevent="emit('submit')"
     />
     <button

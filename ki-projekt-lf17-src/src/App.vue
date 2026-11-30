@@ -1,95 +1,42 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { storeToRefs } from 'pinia'
 import AppSidebar from '@/components/AppSidebar.vue'
 import ChatComposer from '@/components/ChatComposer.vue'
 import ChatMessage from '@/components/ChatMessage.vue'
-import { useChatStore } from '@/stores/chat'
+import SettingsDialog from '@/components/SettingsDialog.vue'
+import { useChatView } from '@/composables/api-calls'
 
-const chat = useChatStore()
-const { activeConversation, isGenerating, error, serverStatus } = storeToRefs(chat)
-
-const prompt = ref('')
-const sidebarOpen = ref(false)
-const chatContainer = ref<HTMLElement | null>(null)
-const composer = ref<InstanceType<typeof ChatComposer> | null>(null)
-let stickToBottom = true
-let statusTimer: ReturnType<typeof setInterval> | undefined
-
-const messages = computed(() => activeConversation.value?.messages ?? [])
-const lastAssistantId = computed(() => {
-  const last = messages.value[messages.value.length - 1]
-  return last?.role === 'assistant' ? last.id : null
-})
-
-const statusLabel = computed(
-  () =>
-    ({
-      ok: 'KI bereit',
-      loading: 'Modell lädt …',
-      offline: 'KI nicht erreichbar',
-      unknown: 'Prüfe Verbindung …',
-    })[serverStatus.value],
-)
-
-const examples = [
-  'Erstelle ein Klassendiagramm für ein Bibliothekssystem mit Buch, Leser und Ausleihe.',
-  'Zeichne ein Sequenzdiagramm für einen Login mit Passwortprüfung.',
-  'Erstelle ein Aktivitätsdiagramm für den Bestellprozess in einem Onlineshop.',
-  'Erstelle ein Use-Case-Diagramm für einen Geldautomaten.',
-]
-
-function onScroll(): void {
-  const element = chatContainer.value
-  if (!element) return
-  stickToBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 80
-}
-
-async function scrollToBottom(force = false): Promise<void> {
-  await nextTick()
-  const element = chatContainer.value
-  if (!element || (!force && !stickToBottom)) return
-  element.scrollTo({ top: element.scrollHeight, behavior: force ? 'auto' : 'smooth' })
-}
-
-// Während des Streamings mitscrollen, solange der Nutzer unten ist
-watch(
-  () => [messages.value.length, messages.value[messages.value.length - 1]?.content.length],
-  () => scrollToBottom(),
-)
-
-watch(
-  () => activeConversation.value?.id,
-  () => {
-    stickToBottom = true
-    scrollToBottom(true)
-    composer.value?.focus()
-  },
-)
-
-async function send(text = prompt.value): Promise<void> {
-  if (!text.trim() || isGenerating.value) return
-  const previous = prompt.value
-  prompt.value = ''
-  stickToBottom = true
-  const sent = await chat.sendMessage(text)
-  if (!sent) prompt.value = previous
-  composer.value?.focus()
-}
-
-onMounted(() => {
-  chat.checkServer()
-  statusTimer = setInterval(() => chat.checkServer(), 30_000)
-  scrollToBottom(true)
-  composer.value?.focus()
-})
-
-onBeforeUnmount(() => clearInterval(statusTimer))
+// Die gesamte Logik der Ansicht liegt in src/composables/api-calls.ts
+const {
+  prompt,
+  sidebarOpen,
+  settingsOpen,
+  chatContainer,
+  composer,
+  messages,
+  lastAssistantId,
+  title,
+  statusLabel,
+  isGenerating,
+  error,
+  serverStatus,
+  examples,
+  onScroll,
+  send,
+  clearError,
+  regenerate,
+  stopGeneration,
+  checkServer,
+} = useChatView()
 </script>
 
 <template>
   <div class="app">
-    <AppSidebar :open="sidebarOpen" @close="sidebarOpen = false" />
+    <AppSidebar
+      :open="sidebarOpen"
+      @close="sidebarOpen = false"
+      @open-settings="settingsOpen = true"
+    />
+    <SettingsDialog v-model:open="settingsOpen" />
 
     <main class="main">
       <header class="header">
@@ -101,13 +48,13 @@ onBeforeUnmount(() => clearInterval(statusTimer))
         >
           ☰
         </button>
-        <h2 class="title">{{ activeConversation?.title ?? 'Neues Diagramm' }}</h2>
+        <h2 class="title">{{ title }}</h2>
         <button
           type="button"
           class="status"
           :class="serverStatus"
           title="Verbindung erneut prüfen"
-          @click="chat.checkServer()"
+          @click="checkServer()"
         >
           <span class="dot" aria-hidden="true" />
           {{ statusLabel }}
@@ -137,7 +84,7 @@ onBeforeUnmount(() => clearInterval(statusTimer))
             :key="message.id"
             :message="message"
             :can-regenerate="message.id === lastAssistantId && !isGenerating"
-            @regenerate="chat.regenerate()"
+            @regenerate="regenerate()"
           />
         </div>
       </section>
@@ -145,7 +92,7 @@ onBeforeUnmount(() => clearInterval(statusTimer))
       <div class="composer-area">
         <div v-if="error" class="error" role="alert">
           <span>{{ error }}</span>
-          <button type="button" aria-label="Fehlermeldung schließen" @click="error = ''">✕</button>
+          <button type="button" aria-label="Fehlermeldung schließen" @click="clearError()">✕</button>
         </div>
 
         <ChatComposer
@@ -153,7 +100,7 @@ onBeforeUnmount(() => clearInterval(statusTimer))
           v-model="prompt"
           :is-generating="isGenerating"
           @submit="send()"
-          @stop="chat.stopGeneration()"
+          @stop="stopGeneration()"
         />
 
         <p class="hint">Enter zum Senden · Shift + Enter für eine neue Zeile</p>
