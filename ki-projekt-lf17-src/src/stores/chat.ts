@@ -4,9 +4,9 @@
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE, MAX_TOKENS_LIMIT } from '@/config'
+import { DEFAULT_APP_MODE, DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE, MAX_TOKENS_LIMIT } from '@/config'
 import { AUTO_DIAGRAM_TYPE, DIAGRAM_TYPES } from '@/diagram-types'
-import type { ChatSettings, Conversation, ServerStatus } from '@/types/chat'
+import type { AppMode, ChatSettings, Conversation, ServerStatus } from '@/types/chat'
 
 const STORAGE_KEY = 'llama-verdichter:v1'
 
@@ -23,6 +23,7 @@ interface PersistedState {
   activeId: string | null
   settings: Partial<ChatSettings>
   diagramType?: string
+  mode?: AppMode
 }
 
 function loadState(): PersistedState | null {
@@ -67,6 +68,10 @@ export const useChatStore = defineStore('chat', () => {
       ? saved!.diagramType!
       : AUTO_DIAGRAM_TYPE,
   )
+  /** Toggle-Switch im Header: Testmodus (Gemini) oder produktive Anwendung */
+  const mode = ref<AppMode>(
+    saved?.mode === 'test' || saved?.mode === 'production' ? saved.mode : DEFAULT_APP_MODE,
+  )
   const isGenerating = ref(false)
   const error = ref('')
   const serverStatus = ref<ServerStatus>('unknown')
@@ -80,7 +85,7 @@ export const useChatStore = defineStore('chat', () => {
   )
 
   watch(
-    [conversations, activeId, settings, diagramType],
+    [conversations, activeId, settings, diagramType, mode],
     () => {
       try {
         const state: PersistedState = {
@@ -88,6 +93,7 @@ export const useChatStore = defineStore('chat', () => {
           activeId: activeId.value,
           settings: { ...settings },
           diagramType: diagramType.value,
+          mode: mode.value,
         }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
       } catch {
@@ -104,6 +110,7 @@ export const useChatStore = defineStore('chat', () => {
     activeConversation,
     settings,
     diagramType,
+    mode,
     isGenerating,
     error,
     serverStatus,

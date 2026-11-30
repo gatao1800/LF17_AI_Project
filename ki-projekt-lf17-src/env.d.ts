@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_LLAMA_API_URL?: string
-  readonly VITE_LLAMA_PROXY_TARGET?: string
+  readonly VITE_GEMINI_MODEL?: string
+  readonly VITE_PRODUCTION_API_URL?: string
+  readonly VITE_PRODUCTION_MODEL?: string
   readonly VITE_PLANTUML_SERVER_URL?: string
   readonly VITE_PLANTUML_RENDERER?: 'local' | 'server'
   readonly VITE_MOCK_LLM?: string
-  readonly VITE_LLM_MODEL?: string
 }
 
 interface ImportMeta {

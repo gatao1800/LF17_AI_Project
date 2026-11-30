@@ -2,6 +2,7 @@
 import AppSidebar from '@/components/AppSidebar.vue'
 import ChatComposer from '@/components/ChatComposer.vue'
 import ChatMessage from '@/components/ChatMessage.vue'
+import ModeSwitch from '@/components/ModeSwitch.vue'
 import SettingsDialog from '@/components/SettingsDialog.vue'
 import { useChatView } from '@/composables/api-calls'
 
@@ -21,6 +22,9 @@ const {
   serverStatus,
   diagramType,
   diagramTypes,
+  mode,
+  statusTitle,
+  setAppMode,
   examples,
   onScroll,
   send,
@@ -51,15 +55,16 @@ const {
           ☰
         </button>
         <h2 class="title">{{ title }}</h2>
+        <ModeSwitch :mode="mode" :disabled="isGenerating" @change="setAppMode" />
         <button
           type="button"
           class="status"
           :class="serverStatus"
-          title="Verbindung erneut prüfen"
+          :title="statusTitle"
           @click="checkServer()"
         >
           <span class="dot" aria-hidden="true" />
-          {{ statusLabel }}
+          <span class="status-text">{{ statusLabel }}</span>
         </button>
       </header>
 
@@ -185,6 +190,10 @@ const {
   background: var(--warning);
 }
 
+.status.unconfigured .dot {
+  background: var(--text-muted);
+}
+
 .status.offline .dot {
   background: var(--danger);
 }
@@ -277,6 +286,20 @@ const {
   color: var(--text-muted);
   font-size: 12px;
   text-align: center;
+}
+
+@media (max-width: 600px) {
+  .status {
+    padding: 6px;
+  }
+
+  .status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 @media (max-width: 768px) {

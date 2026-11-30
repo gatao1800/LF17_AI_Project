@@ -1,6 +1,6 @@
 /**
  * Zentrale Logik der Anwendung:
- *   1. API-Aufrufe an llama.cpp (`llama-server`, OpenAI-kompatible Endpunkte)
+ *   1. API-Aufrufe (OpenAI-kompatibel): Testmodus → Gemini, Produktiv → Platzhalter-Schnittstelle
  *   2. Fester System-Prompt (für Nutzer nicht änderbar)
  *   3. Schutz vor Prompt-Injections (Eingabe prüfen/bereinigen, Ausgabe prüfen)
  *   3b. Diagrammtyp aus dem Dropdown (Registry: src/diagram-types.ts) und SQL → ERM
@@ -15,8 +15,8 @@ import { storeToRefs } from 'pinia'
 import {
   DEFAULT_MAX_TOKENS,
   DEFAULT_TEMPERATURE,
-  LLAMA_API_BASE_URL,
-  LLM_MODEL,
+  API_TARGETS,
+  DEFAULT_APP_MODE,
   MAX_HISTORY_MESSAGES,
   MAX_PROMPT_LENGTH,
   MAX_SQL_LENGTH,
@@ -33,17 +33,27 @@ import {
   type RenderedSvg,
 } from '@/utils/plantuml'
 import vizScriptUrl from '@plantuml/core/viz-global.js?url'
-import type { ChatMessage, ChatRole, Conversation, ServerStatus } from '@/types/chat'
+import type { AppMode, ChatMessage, ChatRole, Conversation, ServerStatus } from '@/types/chat'
 
 /* ========================================================================== */
 /* 1. API-Aufrufe an llama.cpp                                                */
 /* ========================================================================== */
 
-export const ENDPOINTS = {
-  chatCompletions: `${LLAMA_API_BASE_URL}/v1/chat/completions`,
-  models: `${LLAMA_API_BASE_URL}/v1/models`,
-  health: `${LLAMA_API_BASE_URL}/health`,
-} as const
+export interface Endpoints {
+  chatCompletions: string
+  models: string
+  health: string
+}
+
+/** Endpunkte des gewählten Modus (Basis-URLs in `API_TARGETS`, src/config.ts). */
+export function getEndpoints(mode: AppMode = DEFAULT_APP_MODE): Endpoints {
+  const { baseUrl } = API_TARGETS[mode]
+  return {
+    chatCompletions: `${baseUrl}/v1/chat/completions`,
+    models: `${baseUrl}/v1/models`,
+    health: `${baseUrl}/health`,
+  }
+}
 
 export interface ApiChatMessage {
   role: ChatRole
@@ -51,6 +61,8 @@ export interface ApiChatMessage {
 }
 
 export interface PromptOptions {
+  /** Testmodus (Gemini) oder Produktiv (eigene Schnittstelle); Standard: `DEFAULT_APP_MODE` */
+  mode?: AppMode
   /** Gewählter Diagrammtyp – wird nur im Testmodus ausgewertet (steckt sonst im Prompt). */
   diagramType?: string
   temperature?: number
@@ -105,6 +117,11 @@ async function ensureOk(response: Response): Promise<void> {
   if (response.ok) return
   const body = await response.text().catch(() => '')
 
+  // 501 = Platzhalter-Schnittstelle: deren Meldung ist bereits für Nutzer formuliert
+  if (response.status === 501) {
+    throw new ApiError(extractErrorMessage(body) || 'Schnittstelle nicht angebunden.', 501)
+  }
+
   const hints: Record<number, string> = {
     401: 'Zugriff verweigert – API-Key prüfen.',
     403: 'Zugriff verweigert – API-Key oder Berechtigung prüfen.',
@@ -133,14 +150,16 @@ export async function postPrompt(
     return createMockResponse(messages, options.stream ?? false, options.signal, options.diagramType)
   }
 
+  const mode = options.mode ?? DEFAULT_APP_MODE
+  const { model } = API_TARGETS[mode]
   try {
-    return await fetch(ENDPOINTS.chatCompletions, {
+    return await fetch(getEndpoints(mode).chatCompletions, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: options.signal,
       body: JSON.stringify({
         // Nur senden, wenn konfiguriert (llama.cpp braucht es nicht, Gemini schon)
-        ...(LLM_MODEL && { model: LLM_MODEL }),
+        ...(model && { model }),
         messages,
         temperature: clamp(options.temperature ?? DEFAULT_TEMPERATURE, 0, 2),
         max_tokens: clamp(options.maxTokens ?? DEFAULT_MAX_TOKENS, 64, MAX_TOKENS_LIMIT),
@@ -149,7 +168,7 @@ export async function postPrompt(
     })
   } catch (cause) {
     if (isAbortError(cause)) throw cause
-    throw new ApiError('Der KI-Server ist nicht erreichbar. Läuft llama.cpp?')
+    throw new ApiError(`${API_TARGETS[mode].provider} ist nicht erreichbar.`)
   }
 }
 
@@ -200,12 +219,16 @@ export async function* streamResponse(response: Response): AsyncGenerator<string
   }
 }
 
-/** Fragt den Status des llama.cpp-Servers ab (`GET /health`). */
-export async function getServerStatus(signal?: AbortSignal): Promise<ServerStatus> {
+/** Fragt den Status der Schnittstelle des Modus ab (`GET /health`). */
+export async function getServerStatus(
+  mode: AppMode = DEFAULT_APP_MODE,
+  signal?: AbortSignal,
+): Promise<ServerStatus> {
   if (MOCK_LLM) return 'ok'
   try {
-    const response = await fetch(ENDPOINTS.health, { signal })
+    const response = await fetch(getEndpoints(mode).health, { signal })
     if (response.ok) return 'ok'
+    if (response.status === 501) return 'unconfigured'
     if (response.status === 503) return 'loading'
     return 'offline'
   } catch {
@@ -213,9 +236,12 @@ export async function getServerStatus(signal?: AbortSignal): Promise<ServerStatu
   }
 }
 
-/** Liefert die auf dem Server geladenen Modelle (`GET /v1/models`). */
-export async function getModels(signal?: AbortSignal): Promise<string[]> {
-  const response = await fetch(ENDPOINTS.models, { signal })
+/** Liefert die verfügbaren Modelle der Schnittstelle (`GET /v1/models`). */
+export async function getModels(
+  mode: AppMode = DEFAULT_APP_MODE,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const response = await fetch(getEndpoints(mode).models, { signal })
   await ensureOk(response)
   const data = (await response.json()) as ModelsResponse
   return (data.data ?? [])
@@ -962,6 +988,7 @@ async function generateReply(conversation: Conversation): Promise<void> {
     content: '',
     createdAt: Date.now(),
     status: 'streaming',
+    mode: store.mode,
   })
   // Über das reaktive Array zugreifen, damit Änderungen in der UI ankommen
   const reply = conversation.messages[conversation.messages.length - 1]!
@@ -977,6 +1004,7 @@ async function generateReply(conversation: Conversation): Promise<void> {
       stream: store.settings.stream,
       signal: controller.signal,
       diagramType: lastUser?.diagramType,
+      mode: store.mode,
     })
     await displayAiResponse(response, reply, store.settings.stream)
   } catch (cause) {
@@ -1053,7 +1081,31 @@ export function stopGeneration(): void {
 }
 
 export async function checkServer(): Promise<void> {
-  useChatStore().serverStatus = await getServerStatus()
+  const store = useChatStore()
+  const mode = store.mode
+  const status = await getServerStatus(mode)
+  // Ergebnis verwerfen, falls inzwischen umgeschaltet wurde
+  if (store.mode === mode) store.serverStatus = status
+}
+
+/** Schaltet zwischen Testmodus (Gemini) und produktiver Anwendung um. */
+export function setAppMode(mode: AppMode): void {
+  const store = useChatStore()
+  if (store.isGenerating || store.mode === mode) return
+  store.mode = mode
+  store.error = ''
+  store.serverStatus = 'unknown'
+  void checkServer()
+}
+
+export function toggleAppMode(): void {
+  setAppMode(useChatStore().mode === 'test' ? 'production' : 'test')
+}
+
+/** Kurzbeschreibung des Modus, z. B. für Badges: „Testmodus · Gemini“. */
+export function appModeLabel(mode: AppMode): string {
+  const target = API_TARGETS[mode]
+  return `${target.label} · ${target.provider}`
 }
 
 export function newConversation(): void {
@@ -1155,12 +1207,14 @@ const STATUS_LABELS: Record<ServerStatus, string> = {
   ok: 'KI bereit',
   loading: 'Modell lädt …',
   offline: 'KI nicht erreichbar',
+  unconfigured: 'Nicht angebunden',
   unknown: 'Prüfe Verbindung …',
 }
 
 export function useChatView() {
   const store = useChatStore()
-  const { activeConversation, isGenerating, error, serverStatus, diagramType } = storeToRefs(store)
+  const { activeConversation, isGenerating, error, serverStatus, diagramType, mode } =
+    storeToRefs(store)
 
   const prompt = ref('')
   const sidebarOpen = ref(false)
@@ -1179,7 +1233,10 @@ export function useChatView() {
   })
   const title = computed(() => activeConversation.value?.title ?? 'Neues Diagramm')
   const statusLabel = computed(() =>
-    MOCK_LLM ? 'Testmodus (statische Antwort)' : STATUS_LABELS[serverStatus.value],
+    MOCK_LLM ? 'Offline-Testdaten' : STATUS_LABELS[serverStatus.value],
+  )
+  const statusTitle = computed(
+    () => `${appModeLabel(mode.value)} – Verbindung erneut prüfen`,
   )
 
   function onScroll(): void {
@@ -1252,6 +1309,8 @@ export function useChatView() {
     serverStatus,
     diagramType,
     diagramTypes: DIAGRAM_TYPES,
+    mode,
+    statusTitle,
     examples: EXAMPLE_PROMPTS,
     // Aktionen
     onScroll,
@@ -1260,5 +1319,6 @@ export function useChatView() {
     regenerate,
     stopGeneration,
     checkServer,
+    setAppMode,
   }
 }

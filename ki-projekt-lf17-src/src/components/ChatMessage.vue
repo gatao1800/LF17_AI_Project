@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import PlantUmlDiagram from './PlantUmlDiagram.vue'
 import {
+  appModeLabel,
   copyToClipboard,
   diagramTypeLabel,
   formatTime,
@@ -22,11 +23,12 @@ const isUser = computed(() => props.message.role === 'user')
 const segments = computed(() => getDisplaySegments(props.message))
 const time = computed(() => formatTime(props.message.createdAt))
 // Badge mit dem gewählten Diagrammtyp (nur bei Nutzernachrichten mit fester Auswahl)
-const typeBadge = computed(() =>
-  isUser.value && props.message.diagramType && props.message.diagramType !== AUTO_DIAGRAM_TYPE
+const typeBadge = computed(() => {
+  if (!isUser.value) return props.message.mode ? appModeLabel(props.message.mode) : ''
+  return props.message.diagramType && props.message.diagramType !== AUTO_DIAGRAM_TYPE
     ? diagramTypeLabel(props.message.diagramType)
-    : '',
-)
+    : ''
+})
 
 async function copyMessage(): Promise<void> {
   copied.value = await copyToClipboard(props.message.content)
